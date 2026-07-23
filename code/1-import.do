@@ -13,10 +13,10 @@
             ... one column set per repeat).
 *******************************************************************************/
 
-	use "${data}/raw/${data_hwq}.dta", clear
+	import delimited "${data}/raw/${data_hwq}.csv", clear varnames(1) bindquote(strict)
 
-	* If you only have the .csv:
-	// import delimited "${data}/raw/${data_hwq}.csv", clear varnames(1) bindquote(strict)
+	* If you have the .dta instead:
+	// use "${data}/raw/${data_hwq}.dta", clear
 
 	describe, short
 	count
@@ -30,6 +30,14 @@
 
 	capture confirm variable duration_min
 	if _rc gen duration_min = duration / 60
+
+	* --- Sentinel codes ---------------------------------------------------------
+	* -888 (refused) and -999 (don't know) are MISSING for every downstream check.
+	* Recode them to Stata missing once, here, so `missing()` catches them.
+	* -666 is DIFFERENT: on hh_watersource (C7) and stored_container (D2) it is
+	* the valid "Other" answer that gates the _o specify field, so leave it.
+	ds, has(type numeric)
+	mvdecode `r(varlist)', mv(-888 -999)
 
 	save "${data}/raw/${data_hwq}_use.dta", replace
 
