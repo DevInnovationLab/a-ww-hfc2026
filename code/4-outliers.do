@@ -1,42 +1,74 @@
 /*******************************************************************************
-  4-outliers.do  ·  HFC exercise                                    [YOUR TURN]
+  4-outliers.do  ·  HFC exercise
 --------------------------------------------------------------------------------
-  DQAP row this answers:  Check = Outliers | Variables = ___ (you decide,
-  based on what's numeric and bounded in the questionnaire) |
-  Who acts = enumerator/supervisor callback to confirm the figure.
+  DQAP row this answers:  Check = Outliers | Variables = resp_age, hh_size,
+  hh_children, storage_time, treat_chlorine, treat_boil, child_age_*,
+  duration_min | Who acts = enumerator/supervisor callback to confirm.
 
-  Candidates from the questionnaire: storage_time, hh_size, child_age_*
-  (the children roster is WIDE: child_age_1, child_age_2, ...).
+  Method: Tukey fences. For each variable, flag values below Q1-1.5*IQR or
+  above Q3+1.5*IQR. This catches values far outside the sample WITHOUT hard-
+  coding a range (that is the constraints check, file 5).
 
-  CAREFUL:  storage_time uses 99 as a code for "more than 72 hours" — a 99
-            is a VALID answer, not an outlier. Exclude it before flagging!
+  CAREFUL:  storage_time uses 99 = "more than 72 hours". A 99 is a VALID code,
+            not an outlier — drop it before computing the fences and flagging.
 
   Output:  sheet 03_Outliers of the HFC excel — one row per flagged value:
-           hh_id, enumerator, variable, value. That's a callback list.
+           check, hh_id, enumerator, variable, value. That is a callback list.
 *******************************************************************************/
 
 	use "${data}/raw/${data_hwq}_use.dta", clear
 
-	* Start here: look at the distributions before you set any bounds
-	summarize storage_time hh_size child_age_*, detail
+	* Look at the distributions before setting any bounds
+	summarize resp_age hh_size hh_children storage_time ///
+		treat_chlorine treat_boil duration_min child_age_*, detail
 
-	* --- YOUR TURN ---
-	* For at least one variable, list the households whose value looks
-	* physically implausible or far outside the rest of the sample, and
-	* export them so the supervisor has a callback list.
-	*
-	* Hint structure (replace ___ ):
-	*   preserve
-	*       keep if ___ > ___ & ___ != 99 & !missing(___)
-	*       keep hh_id enumerator ___
-	*       gen variable = "___"
-	*       rename ___ value
-	*       gen check = "Outlier"
-	*       order check hh_id enumerator variable value
-	*       export excel using "${hfc_excel}", sheet("data_03") ///
-	*           firstrow(variables) sheetmodify
-	*   restore
-	*
-	* (To flag SEVERAL variables in one sheet, build each flag list the same
-	*  way, `append` them together, then export once — see the answer key.
-	*  For the children roster, loop over child_age_1 to child_age_6.)
+	tempfile base all
+	save `base'
+
+	local ovars resp_age hh_size hh_children storage_time treat_chlorine ///
+		treat_boil duration_min child_age_1 child_age_2 child_age_3
+
+	local first 1
+	foreach v of local ovars {
+		use `base', clear
+
+		* storage_time: 99 is a valid code, exclude it from the fence + the flag
+		if "`v'" == "storage_time" drop if `v' == 99
+
+		quietly summarize `v', detail
+		local iqr = r(p75) - r(p25)
+		local lo  = r(p25) - 1.5*`iqr'
+		local hi  = r(p75) + 1.5*`iqr'
+
+		* Missing (.) counts as "greater than" any number in Stata — exclude it
+		keep if !missing(`v') & (`v' < `lo' | `v' > `hi')
+		keep hh_id enumerator `v'
+		rename `v' value
+		gen variable = "`v'"
+
+		if _N > 0 {
+			if `first' {
+				save `all', replace
+				local first 0
+			}
+			else {
+				append using `all'
+				save `all', replace
+			}
+		}
+	}
+
+* --- Export: one callback row per flagged value ------------------------------
+
+	if `first' == 0 {
+		use `all', clear
+		gen check = "Outlier"
+		order check hh_id enumerator variable value
+		gsort variable -value
+		export excel using "${hfc_excel}", sheet("data_03") ///
+			firstrow(variables) sheetmodify
+	}
+
+	* >> Each row is a household to call back, not proof of an error: a hh_size
+	*    of 25 might be real. The list is the conversation, the callback is the
+	*    verdict.
