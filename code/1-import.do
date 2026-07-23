@@ -1,0 +1,55 @@
+/*******************************************************************************
+  1-import.do  ·  HFC exercise                                [COMPLETED]
+--------------------------------------------------------------------------------
+  Summary:  Load the fake raw dataset, take a first look, and start today's
+            HFC excel report with a coverage summary (sheet 00_Summary).
+            On a real project this file would import the daily SurveyCTO
+            export, fix formats, and save a clean "use" file.
+
+  NOTE:     The data follows the SurveyCTO form exactly ("Household Water
+            Questionnaire - V1", in documentation/): form variable names,
+            numeric-coded answers (1/0, -666, -888, -999) with value labels,
+            and the children roster in WIDE format (child_age_1, child_age_2,
+            ... one column set per repeat).
+*******************************************************************************/
+
+	use "${data}/raw/${data_hwq}.dta", clear
+
+	* If you only have the .csv:
+	// import delimited "${data}/raw/${data_hwq}.csv", clear varnames(1) bindquote(strict)
+
+	describe, short
+	count
+
+	* Derived variables the checks rely on (defensive: only if not in the file)
+	capture confirm variable survey_date
+	if _rc {
+		gen survey_date = dofc(starttime)
+		format survey_date %td
+	}
+	capture confirm variable duration_min
+	if _rc gen duration_min = duration / 60
+
+	save "${data}/raw/${data_hwq}_use.dta", replace
+
+	* How many surveys per day? Per enumerator? Get a feel for the data first.
+	tab survey_date
+	tab enumerator
+
+* --- Export: coverage by enumerator + by day (feed sheet 00 and the Dashboard) ---
+*     Raw data goes to the hidden data_* sheets; the visible sheets format it.
+
+	preserve
+		gen byte _consented = (consent == 1)
+		collapse (count) n_surveys=hh_id (sum) n_consented=_consented ///
+			(mean) avg_duration_min=duration_min, by(enumerator)
+		export excel using "${hfc_excel}", sheet("data_00") ///
+			firstrow(variables) sheetmodify
+	restore
+
+	preserve
+		gen byte _one = 1
+		collapse (count) n_surveys=_one, by(survey_date)
+		export excel using "${hfc_excel}", sheet("data_00b") ///
+			firstrow(variables) sheetmodify
+	restore
