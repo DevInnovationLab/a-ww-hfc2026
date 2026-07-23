@@ -12,7 +12,8 @@
 	use "${data}/raw/${data_hwq}_use.dta", clear
 
 	preserve
-		collapse (mean) avg_duration=duration_min (count) n_surveys=hh_id, by(enumerator)
+		gen byte _has_hhid = !missing(hh_id)
+		collapse (mean) avg_duration=duration_min (count) n_surveys=_has_hhid, by(enumerator)
 		egen team_median_duration = median(avg_duration)
 		gen byte flag_short_duration = avg_duration < 0.5 * team_median_duration
 		list enumerator n_surveys avg_duration flag_short_duration, sepby(enumerator)

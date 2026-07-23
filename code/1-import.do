@@ -23,10 +23,11 @@
 
 	* Derived variables the checks rely on (defensive: only if not in the file)
 	capture confirm variable survey_date
-	if _rc {
-		gen survey_date = dofc(starttime)
-		format survey_date %td
-	}
+	
+	gen double clockvar = clock(starttime, "MDYhms")
+	gen survey_date = dofc(clockvar)
+	format survey_date %td
+
 	capture confirm variable duration_min
 	if _rc gen duration_min = duration / 60
 
@@ -40,8 +41,9 @@
 *     Raw data goes to the hidden data_* sheets; the visible sheets format it.
 
 	preserve
+		gen byte _has_hhid = !missing(hh_id)
 		gen byte _consented = (consent == 1)
-		collapse (count) n_surveys=hh_id (sum) n_consented=_consented ///
+		collapse (count) n_surveys=_has_hhid (sum) n_consented=_consented ///
 			(mean) avg_duration_min=duration_min, by(enumerator)
 		export excel using "${hfc_excel}", sheet("data_00") ///
 			firstrow(variables) sheetmodify
