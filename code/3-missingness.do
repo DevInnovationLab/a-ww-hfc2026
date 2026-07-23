@@ -34,8 +34,9 @@
 * --- Export: one row per enumerator (extend this with your new variable!) ---
 
 	preserve
+		gen byte _has_hhid = !missing(hh_id)
 		keep if consent == 1
-		collapse (count) n_surveys=hh_id (mean) pct_miss_consent=_miss_consent ///
+		collapse (count) n_surveys=_has_hhid (mean) pct_miss_consent=_miss_consent ///
 			/* (mean) pct_miss_storage=_miss_storage */ , by(enumerator)
 		* gsort -pct_miss_storage
 		format pct_miss_* %9.2f
